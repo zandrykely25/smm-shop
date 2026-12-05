@@ -130,7 +130,7 @@ export default {
 
       const form = new URLSearchParams({ key: env.PRM_API_KEY, action: "add", service: String(service), link: String(link), quantity: String(quantity) });
       const prm = await fetch(PRM_URL, { method: "POST", body: form }).then(r => r.json());
-      if (!prm.order) return json({ error: prm.error || "Erreur PRM4U" }, 400);
+            if (!prm.order) return json({ error: "⚠️ Tous les trafics ne sont pas encore disponibles pour le moment. Veuillez réessayer plus tard." }, 400);
 
       u.balanceUsdt = +(u.balanceUsdt - cost).toFixed(4);
       const orderId = "CMD-" + Date.now().toString().slice(-6);
