@@ -35,10 +35,6 @@ const firebaseConfig = {
   brandIcon.appendChild(el("i", "fas fa-bolt"));
   const authTitle = el("h1", "text-xl font-extrabold text-white pt-2", "PRM MADAGASCAR");
   brandHead.append(brandIcon, authTitle, el("p", "text-xs text-gray-400", "Connectez-vous ou créez un compte pour accéder au panel"));
-
-  const gBtn = el("button", "w-full bg-white text-gray-900 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow");
-  gBtn.append(el("i", "fab fa-google text-red-500"), document.createTextNode("Continuer avec Google"));
-
   const mailInp = el("input", "inp w-full rounded-xl p-3 text-sm"); mailInp.type = "email"; mailInp.placeholder = "Adresse e-mail";
   const passInp = el("input", "inp w-full rounded-xl p-3 text-sm"); passInp.type = "password"; passInp.placeholder = "Mot de passe (Majuscule, chiffre, symbole...)";
   const mailRow = el("div", "grid grid-cols-2 gap-2");
@@ -46,7 +42,7 @@ const firebaseConfig = {
   const regMailBtn = el("button", "bg-blue-600 py-3 rounded-xl font-bold text-xs text-white", "S'inscrire");
   mailRow.append(loginMailBtn, regMailBtn);
 
-    authCard.append(brandHead, gBtn, el("div", "text-center text-xs text-gray-500", "— OU PAR E-MAIL —"), mailInp, passInp, mailRow);
+      authCard.append(brandHead, mailInp, passInp, mailRow);
 
   authScreen.appendChild(authCard);
   document.body.appendChild(authScreen);
@@ -365,18 +361,17 @@ const firebaseConfig = {
               body: JSON.stringify({ uid: u.uid, email: u.email || u.phoneNumber || "", name: u.displayName || "" })
             }).then(x => x.json());
             if (r.user) { userData = r.user; updateUI(); }
-          } else {
+                    } else {
             appWrap.classList.add("hidden");
             authScreen.classList.remove("hidden");
           }
-                });
+        });
 
-        fbAuth.getRedirectResult().catch(e => alert(e.message));
-        gBtn.onclick = () => fbAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
         loginMailBtn.onclick = () => fbAuth.signInWithEmailAndPassword(mailInp.value.trim(), passInp.value).catch(e => alert(e.message));
         regMailBtn.onclick = () => fbAuth.createUserWithEmailAndPassword(mailInp.value.trim(), passInp.value).catch(e => alert(e.message));
       };
       document.head.appendChild(f2);
+
     };
     document.head.appendChild(f1);
   }
