@@ -331,7 +331,18 @@ const firebaseConfig = {
       updateUI();
       orderRes.classList.remove("hidden");
       orderRes.textContent = "Commande lancée avec succès ! ID : " + data.order.id;
-    } catch (err) { alert("Erreur : " + err.message); }
+        } catch (err) {
+      orderRes.className = "p-4 rounded-xl bg-red-500/15 border border-red-500/40 text-sm space-y-3";
+      orderRes.innerHTML = "";
+      orderRes.appendChild(el("div", "font-bold text-red-400", "⚠️ " + err.message));
+      if (err.message.toLowerCase().includes("solde")) {
+        const b = el("button", "btn-g px-4 py-2 rounded-lg text-xs font-bold text-white", "💳 Recharger mon compte");
+        b.type = "button";
+        b.onclick = () => showTab("deposit");
+        orderRes.appendChild(b);
+      }
+    }
+
     finally { subBtn.disabled = false; subBtn.textContent = "Commander avec mon solde"; }
   };
 
