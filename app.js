@@ -1,10 +1,16 @@
 (function () {
   const API_URL = ["https:/", "smm-shop.juvinabdolin82.workers.dev"].join("/");
-  const FB_CFG = {
-    apiKey: "AIzaSyCLfZRl" + "rNZxTFFeGggLIoHQJ0L",
-    authDomain: "prm-madagascar" + ".firebaseapp" + ".com",
-    projectId: "prm-madagascar"
-  };
+  // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyCLfZRlrNZxTFFeGggLIoHQJ0LiGWIA6-k",
+  authDomain: "prm-madagascar.firebaseapp.com",
+  projectId: "prm-madagascar",
+  storageBucket: "prm-madagascar.firebasestorage.app",
+  messagingSenderId: "197760870010",
+  appId: "1:197760870010:web:e51f868ce99b7d0fecbdc3",
+  measurementId: "G-M0P7WEJ8V3"
+};
+  const FB_CFG = firebaseConfig;
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -40,15 +46,8 @@
   const regMailBtn = el("button", "bg-blue-600 py-3 rounded-xl font-bold text-xs text-white", "S'inscrire");
   mailRow.append(loginMailBtn, regMailBtn);
 
-  const phoneBox = el("div", "pt-3 border-t border-[#1e2636] space-y-2");
-  const phInp = el("input", "inp w-full rounded-xl p-3 text-sm"); phInp.type = "tel"; phInp.placeholder = "Numéro téléphone (+26134...)";
-  const sendSmsBtn = el("button", "w-full bg-amber-600 py-2.5 rounded-xl font-bold text-xs text-white", "Recevoir code SMS");
-  const codeInp = el("input", "hidden inp w-full rounded-xl p-3 text-sm"); codeInp.placeholder = "Code SMS à 6 chiffres";
-  const verSmsBtn = el("button", "hidden w-full btn-g py-2.5 rounded-xl font-bold text-xs text-white", "Valider le code SMS");
-  const recDiv = el("div"); recDiv.id = "recaptcha-box";
-  phoneBox.append(el("div", "text-xs text-gray-400", "Ou connexion rapide par téléphone :"), phInp, sendSmsBtn, codeInp, verSmsBtn, recDiv);
+    authCard.append(brandHead, gBtn, el("div", "text-center text-xs text-gray-500", "— OU PAR E-MAIL —"), mailInp, passInp, mailRow);
 
-  authCard.append(brandHead, gBtn, el("div", "text-center text-xs text-gray-500", "— OU PAR E-MAIL —"), mailInp, passInp, mailRow, phoneBox);
   authScreen.appendChild(authCard);
   document.body.appendChild(authScreen);
 
@@ -359,23 +358,18 @@
             appWrap.classList.add("hidden");
             authScreen.classList.remove("hidden");
           }
-        });
+                });
 
-        gBtn.onclick = () => fbAuth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => alert(e.message));
+        fbAuth.getRedirectResult().catch(e => alert(e.message));
+        gBtn.onclick = () => fbAuth.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
         loginMailBtn.onclick = () => fbAuth.signInWithEmailAndPassword(mailInp.value.trim(), passInp.value).catch(e => alert(e.message));
         regMailBtn.onclick = () => fbAuth.createUserWithEmailAndPassword(mailInp.value.trim(), passInp.value).catch(e => alert(e.message));
-        sendSmsBtn.onclick = () => {
-          if (!recaptcha) recaptcha = new firebase.auth.RecaptchaVerifier("recaptcha-box", { size: "invisible" });
-          fbAuth.signInWithPhoneNumber(phInp.value.trim(), recaptcha).then(res => {
-            confirmResult = res; codeInp.classList.remove("hidden"); verSmsBtn.classList.remove("hidden"); alert("Code SMS envoyé !");
-          }).catch(e => alert(e.message));
-        };
-        verSmsBtn.onclick = () => confirmResult && confirmResult.confirm(codeInp.value.trim()).catch(e => alert(e.message));
       };
       document.head.appendChild(f2);
     };
     document.head.appendChild(f1);
   }
+
 
   async function init() {
     setupFirebase();
