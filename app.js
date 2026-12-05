@@ -262,9 +262,13 @@ const firebaseConfig = {
       const btn = el("button", "btn-g w-full py-2.5 rounded-xl font-bold text-xs text-white", "Vérifier et créditer mon solde");
       btn.onclick = () => submitDeposit({ method: pay, txid: tx.value.trim() }, btn);
       depBox.append(row, tx, btn);
-    } else {
+        } else {
       const num = pay === "YAS" ? cfg.yasNumber : pay === "ORANGE" ? cfg.orangeNumber : cfg.airtelNumber;
-      depBox.append(el("div", "text-xs text-amber-400 font-bold", "Dépôt Mobile Money (" + pay + ")"), el("p", "text-xs text-gray-300", "Envoyez le montant souhaité au numéro :"));
+      if (!num || num.includes("00 000") || num.toUpperCase().includes("MAINTENANCE")) {
+        depBox.appendChild(el("div", "p-4 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-sm font-bold text-center", "⚠️ Paiement par " + pay + " temporairement en maintenance. Veuillez choisir un autre moyen de paiement."));
+        return;
+      }
+      depBox.append(el("div", "text-xs text-amber-300", "Envoyez l'argent au numéro " + pay + " ci-dessous puis renseignez vos informations :"));
       const row = el("div", "flex items-center gap-2 bg-[#131822] p-2.5 rounded-lg border border-[#263044]");
       const cp = el("button", "bg-white/10 px-2.5 py-1 rounded text-xs font-bold", "Copier");
       cp.type = "button"; cp.onclick = () => { navigator.clipboard.writeText(num); alert("Copié !"); };
