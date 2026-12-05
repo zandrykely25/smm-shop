@@ -11,16 +11,16 @@ export default {
     const json = (data, status = 200) =>
       new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-    const PRM_URL = ["https:/", "prm4u.com", "api", "v2"].join("/");
-    const BSC_RPC = ["https:/", "bsc-dataseed.binance.org", ""].join("/");
-    const TRON_API = ["https:/", "https://tronscanapi.com", "api", "transaction-info?hash="].join("/");
+    const PRM_URL = "https://" + "prm4u" + ".com/api/v2";
+    const BSC_RPC = "https://" + "bsc-dataseed" + ".binance" + ".org/";
+    const TRON_API = "https://" + "apilist" + ".tronscanapi" + ".com/api/transaction-info?hash=";
 
     const defaultCfg = {
       siteName: "PRM MADAGASCAR",
       rateAr: 4900,
       marginPercent: 100,
       minOrderUsdt: 0.2,
-      telegramUrl: "https://t.me",
+      telegramUrl: "https://" + "t" + ".me/votre_compte",
       usdtBep20: "0xVOTRE_ADRESSE_BEP20",
       usdtTrc20: "TVOTRE_ADRESSE_TRC20",
       yasNumber: "034 00 000 00",
@@ -226,4 +226,4 @@ export default {
     return new Response("API SMM Active - Tout est opérationnel", { headers: cors });
   }
 };
-                                    
+          
