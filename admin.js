@@ -104,11 +104,16 @@
     if (!deps.length) { depList.appendChild(el("div", "card rounded-xl p-6 text-center text-gray-400 text-sm", "Aucune demande de recharge.")); return; }
     deps.forEach(d => {
       const c = el("div", "card rounded-xl p-4 space-y-2 border-l-4 " + (d.status === "PENDING" ? "border-amber-400" : d.status === "APPROVED" ? "border-emerald-400" : "border-red-500"));
-      c.append(
-        el("div", "font-bold text-white", d.id + " (" + d.method + ") — " + Number(d.amountAr).toLocaleString() + " Ar (" + d.amountUsdt + " USDT)"),
-        el("div", "text-xs text-gray-300", "Client : " + (d.email || d.uid) + " | Réf SMS : " + d.ref + " | Tél : " + d.phone)
+            c.append(
+        el("div", "font-bold text-white", d.id + " — " + d.method + " (" + d.amountAr + " Ar / " + d.amountUsdt + " USDT)"),
+        el("div", "text-xs text-gray-300", "Client : " + d.email + " | Tél : " + (d.phone || "-") + " | Réf : " + (d.ref || "-"))
       );
-      const row = el("div", "flex flex-wrap gap-2 pt-2");
+      if (d.screenshot) {
+        const img = el("img", "w-full max-h-64 object-contain rounded-xl border border-gray-700 my-2");
+        img.src = d.screenshot;
+        c.appendChild(img);
+      }
+      const row = el("div", "flex flex-wrap gap-2 mt-2");
       if (d.status === "PENDING") {
         const b1 = el("button", "bg-emerald-600 px-3 py-1.5 rounded-lg text-xs font-bold text-white", "Approuver & Créditer");
         b1.onclick = () => depAction(d.id, "APPROVE");
