@@ -13,7 +13,7 @@
   const st = el("style", "", "body{background:#0b0e14;color:#e2e8f0;font-family:system-ui,sans-serif;margin:0}.card{background:#131822;border:1px solid #1e2636}.inp{background:#0b0e14;border:1px solid #263044;color:#fff}");
   document.head.appendChild(st);
 
-  let adminPass = "", currentCfg = {}, rawServices = [];
+    let adminPass = sessionStorage.getItem("adm_p") || "", currentCfg = {}, rawServices = [];
   document.body.className = "min-h-screen p-4";
 
   const loginBox = el("div", "max-w-sm mx-auto mt-20 card rounded-2xl p-6 space-y-4");
@@ -175,6 +175,6 @@
     renderDeposits(data.deposits || []); renderUsers(data.users || []); renderCategories();
   }
 
-  loginBtn.onclick = () => { adminPass = passInp.value.trim(); if (adminPass) loadAdminData(); };
+    loginBtn.onclick = () => { adminPass = passInp.value.trim(); if (adminPass) { sessionStorage.setItem("adm_p", adminPass); loadAdminData(); } };
+  if (adminPass) loadAdminData();
 })();
-    
