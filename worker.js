@@ -13,7 +13,7 @@ export default {
 
     const PRM_URL = ["https:/", "prm4u.com", "api", "v2"].join("/");
     const BSC_RPC = ["https:/", "bsc-dataseed.binance.org", ""].join("/");
-    const TRON_API = ["https:/", "https://tronscanapi.com", "api", "transaction-info?hash="].join("/");
+    const TRON_API = "https://apilist.tronscanapi.com/api/transaction-info?hash=";
 
     const defaultCfg = {
       siteName: "PRM MADAGASCAR",
@@ -28,7 +28,10 @@ export default {
       airtelNumber: "033 00 000 00",
       allowedCategories: [],
       hiddenServices: [],
-      customNames: {}
+      customNames: {},
+      whatsappNumber: "",
+      chatEnabled: true,
+      chatFeeAr: 0
     };
 
     let cfg = defaultCfg;
@@ -59,7 +62,7 @@ export default {
           return { ...s, name: cfg.customNames[String(s.service)] || s.name, rate: finalRate, rateAr: Math.ceil(finalRate * cfg.rateAr) };
         });
       return json({
-        config: { siteName: cfg.siteName, rateAr: cfg.rateAr, minOrderUsdt: cfg.minOrderUsdt, telegramUrl: cfg.telegramUrl, usdtBep20: cfg.usdtBep20, usdtTrc20: cfg.usdtTrc20, yasNumber: cfg.yasNumber, orangeNumber: cfg.orangeNumber, airtelNumber: cfg.airtelNumber },
+        config: { siteName: cfg.siteName, rateAr: cfg.rateAr, minOrderUsdt: cfg.minOrderUsdt, telegramUrl: cfg.telegramUrl, usdtBep20: cfg.usdtBep20, usdtTrc20: cfg.usdtTrc20, yasNumber: cfg.yasNumber, orangeNumber: cfg.orangeNumber, airtelNumber: cfg.airtelNumber, whatsappNumber: cfg.whatsappNumber, chatEnabled: cfg.chatEnabled, chatFeeAr: cfg.chatFeeAr },
         services
       });
     }
@@ -152,6 +155,35 @@ export default {
       return json(order);
     }
 
+    // ---- Groupe de discussion ----
+    if (url.pathname === "/api/chat" && request.method === "GET") {
+      const messages = JSON.parse((await env.SMM_DATA.get("chat_messages")) || "[]");
+      return json({ enabled: cfg.chatEnabled !== false, feeAr: Number(cfg.chatFeeAr) || 0, messages });
+    }
+
+    if (url.pathname === "/api/chat/send" && request.method === "POST") {
+      if (cfg.chatEnabled === false) return json({ error: "Le groupe de discussion est fermé." }, 403);
+      const { uid, pseudo, avatar, text } = await request.json();
+      if (!uid) return json({ error: "Veuillez vous connecter" }, 401);
+      const cleanText = String(text || "").trim().slice(0, 500);
+      const cleanPseudo = String(pseudo || "").trim().slice(0, 24);
+      if (!cleanText || cleanPseudo.length < 2) return json({ error: "Message ou pseudo invalide" }, 400);
+      const u = JSON.parse((await env.SMM_DATA.get("user_" + uid)) || "null");
+      if (!u) return json({ error: "Compte introuvable" }, 404);
+      const feeAr = Number(cfg.chatFeeAr) || 0;
+      const feeUsdt = feeAr > 0 ? +(feeAr / (cfg.rateAr || 4900)).toFixed(4) : 0;
+      if (feeUsdt > 0) {
+        if (u.balanceUsdt < feeUsdt) return json({ error: "Solde insuffisant : " + feeAr + " Ar requis par message." }, 400);
+        u.balanceUsdt = +(u.balanceUsdt - feeUsdt).toFixed(4);
+        await env.SMM_DATA.put("user_" + uid, JSON.stringify(u));
+      }
+      const msg = { id: "MSG-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), uid, pseudo: cleanPseudo, avatar: String(avatar || "initial").slice(0, 16), text: cleanText, date: new Date().toISOString() };
+      const all = JSON.parse((await env.SMM_DATA.get("chat_messages")) || "[]");
+      all.push(msg);
+      await env.SMM_DATA.put("chat_messages", JSON.stringify(all.slice(-200)));
+      return json({ success: true, message: msg, user: u });
+    }
+
     if (url.pathname.startsWith("/api/admin")) {
       if (!env.ADMIN_PASS || request.headers.get("Authorization") !== env.ADMIN_PASS) return json({ error: "Mot de passe incorrect" }, 401);
 
@@ -166,6 +198,13 @@ export default {
           if (u) users.push(u);
         }
         return json({ config: cfg, services: Array.isArray(services) ? services : [], deposits, users });
+      }
+
+      if (url.pathname === "/api/admin/chat-delete" && request.method === "POST") {
+        const { id } = await request.json();
+        const all = JSON.parse((await env.SMM_DATA.get("chat_messages")) || "[]");
+        await env.SMM_DATA.put("chat_messages", JSON.stringify(all.filter(m => m.id !== id)));
+        return json({ success: true });
       }
 
       if (url.pathname === "/api/admin/config" && request.method === "POST") {
