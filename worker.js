@@ -11,16 +11,16 @@ export default {
     const json = (data, status = 200) =>
       new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-    const PRM_URL = "https://" + "prm4u" + ".com/api/v2";
-    const BSC_RPC = "https://" + "bsc-dataseed" + ".binance" + ".org/";
-    const TRON_API = "https://" + "apilist" + ".tronscanapi" + ".com/api/transaction-info?hash=";
+    const PRM_URL = ["https:/", "prm4u.com", "api", "v2"].join("/");
+    const BSC_RPC = ["https:/", "bsc-dataseed.binance.org", ""].join("/");
+    const TRON_API = ["https:/", "https://tronscanapi.com", "api", "transaction-info?hash="].join("/");
 
     const defaultCfg = {
       siteName: "PRM MADAGASCAR",
       rateAr: 4900,
       marginPercent: 100,
       minOrderUsdt: 0.2,
-      telegramUrl: "https://" + "t" + ".me/votre_compte",
+      telegramUrl: ["https:/", "t.me", "votre_compte"].join("/"),
       usdtBep20: "0xVOTRE_ADRESSE_BEP20",
       usdtTrc20: "TVOTRE_ADRESSE_TRC20",
       yasNumber: "034 00 000 00",
@@ -37,193 +37,182 @@ export default {
       if (saved) cfg = { ...defaultCfg, ...JSON.parse(saved) };
     }
 
-    // 1. Catalogue boutique public
-    if (url.pathname === "/api/shop" && request.method === "GET") {
-      if (!env.PRM_API_KEY) return json({ error: "Clé PRM_API_KEY non configurée dans Cloudflare" }, 500);
-      const form = new URLSearchParams({ key: env.PRM_API_KEY, action: "services" });
-      const res = await fetch(PRM_URL, { method: "POST", body: form });
-      const rawServices = await res.json();
-
-      if (!Array.isArray(rawServices)) {
-        return json({ error: rawServices.error || "Erreur de connexion à PRM4U" }, 400);
+    async function getUser(uid, email, name) {
+      let u = JSON.parse((await env.SMM_DATA.get("user_" + uid)) || "null");
+      if (!u) {
+        u = { uid, email: email || "", name: name || "", balanceUsdt: 0, orders: [], deposits: [], createdAt: new Date().toISOString() };
+        await env.SMM_DATA.put("user_" + uid, JSON.stringify(u));
+        const allU = JSON.parse((await env.SMM_DATA.get("users_list")) || "[]");
+        if (!allU.includes(uid)) { allU.unshift(uid); await env.SMM_DATA.put("users_list", JSON.stringify(allU)); }
       }
+      return u;
+    }
 
-      const services = rawServices
+    if (url.pathname === "/api/shop" && request.method === "GET") {
+      const form = new URLSearchParams({ key: env.PRM_API_KEY, action: "services" });
+      const rawServices = await fetch(PRM_URL, { method: "POST", body: form }).then(r => r.json());
+      const services = (Array.isArray(rawServices) ? rawServices : [])
         .filter(s => !cfg.hiddenServices.includes(String(s.service)))
         .filter(s => cfg.allowedCategories.length === 0 || cfg.allowedCategories.includes(s.category))
         .map(s => {
-          const baseRate = parseFloat(s.rate) || 0;
-          const finalRate = +(baseRate * (1 + cfg.marginPercent / 100)).toFixed(4);
-          return {
-            ...s,
-            name: cfg.customNames[String(s.service)] || s.name,
-            rate: finalRate,
-            rateAr: Math.ceil(finalRate * cfg.rateAr)
-          };
+          const finalRate = +((parseFloat(s.rate) || 0) * (1 + cfg.marginPercent / 100)).toFixed(4);
+          return { ...s, name: cfg.customNames[String(s.service)] || s.name, rate: finalRate, rateAr: Math.ceil(finalRate * cfg.rateAr) };
         });
-
       return json({
-        config: {
-          siteName: cfg.siteName,
-          rateAr: cfg.rateAr,
-          minOrderUsdt: cfg.minOrderUsdt,
-          telegramUrl: cfg.telegramUrl,
-          usdtBep20: cfg.usdtBep20,
-          usdtTrc20: cfg.usdtTrc20,
-          yasNumber: cfg.yasNumber,
-          orangeNumber: cfg.orangeNumber,
-          airtelNumber: cfg.airtelNumber
-        },
+        config: { siteName: cfg.siteName, rateAr: cfg.rateAr, minOrderUsdt: cfg.minOrderUsdt, telegramUrl: cfg.telegramUrl, usdtBep20: cfg.usdtBep20, usdtTrc20: cfg.usdtTrc20, yasNumber: cfg.yasNumber, orangeNumber: cfg.orangeNumber, airtelNumber: cfg.airtelNumber },
         services
       });
     }
 
-    // 2. Nouvelle commande (Crypto Auto ou Mobile Money Manuel)
-    if (url.pathname === "/api/order" && request.method === "POST") {
-      const body = await request.json();
-      const orderId = "CMD-" + Date.now().toString().slice(-6);
+    if (url.pathname === "/api/user/sync" && request.method === "POST") {
+      const { uid, email, name } = await request.json();
+      if (!uid) return json({ error: "Non connecté" }, 401);
+      const u = await getUser(uid, email, name);
+      return json({ user: u });
+                 }
+        if (url.pathname === "/api/user/deposit" && request.method === "POST") {
+      const { uid, email, name, method, amountUsdt, amountAr, txid, phone, ref } = await request.json();
+      if (!uid) return json({ error: "Veuillez vous connecter" }, 401);
+      const u = await getUser(uid, email, name);
+      const depId = "DEP-" + Date.now().toString().slice(-6);
 
-      if (body.method === "USDT_BEP20" || body.method === "USDT_TRC20") {
-        const txid = (body.txid || "").trim();
-        if (!txid) return json({ error: "Transaction ID manquant" }, 400);
-        if (await env.SMM_DATA.get("tx_" + txid)) {
-          return json({ error: "Ce Transaction ID a déjà été utilisé" }, 400);
-        }
+      if (method === "USDT_BEP20" || method === "USDT_TRC20") {
+        const cleanTx = (txid || "").trim();
+        if (!cleanTx) return json({ error: "Transaction ID manquant" }, 400);
+        if (await env.SMM_DATA.get("tx_" + cleanTx)) return json({ error: "Ce Transaction ID a déjà été utilisé" }, 400);
 
-        let valid = false;
-
-        if (body.method === "USDT_BEP20") {
-          const rpcRes = await fetch(BSC_RPC, {
+        let paidUsdt = 0;
+        if (method === "USDT_BEP20") {
+          const rpc = await fetch(BSC_RPC, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [txid] })
-          });
-          const rpc = await rpcRes.json();
-
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_getTransactionReceipt", params: [cleanTx] })
+          }).then(r => r.json());
           if (rpc.result && rpc.result.status === "0x1") {
             const target = cfg.usdtBep20.toLowerCase().replace("0x", "").padStart(64, "0");
             const usdtContract = "0x55d398326f99059ff775485246999027b3197955";
             const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-
-            const log = (rpc.result.logs || []).find(
-              l =>
-                l.address &&
-                l.address.toLowerCase() === usdtContract &&
-                l.topics &&
-                l.topics[0] === transferTopic &&
-                l.topics[2] &&
-                l.topics[2].toLowerCase().endsWith(target)
-            );
-            if (log) {
-              const paid = parseInt(log.data, 16) / 1e18;
-              if (paid >= Number(body.amountUsdt) * 0.98) valid = true;
-            }
+            const log = (rpc.result.logs || []).find(l => l.address && l.address.toLowerCase() === usdtContract && l.topics && l.topics[0] === transferTopic && l.topics[2] && l.topics[2].toLowerCase().endsWith(target));
+            if (log) paidUsdt = +(parseInt(log.data, 16) / 1e18).toFixed(4);
           }
-        } else if (body.method === "USDT_TRC20") {
-          const tronRes = await fetch(TRON_API + encodeURIComponent(txid));
-          const tron = await tronRes.json();
-
+        } else {
+          const tron = await fetch(TRON_API + encodeURIComponent(cleanTx)).then(r => r.json());
           if (tron && tron.contractRet === "SUCCESS" && Array.isArray(tron.trc20TransferInfo)) {
-            const tr = tron.trc20TransferInfo.find(
-              t => t.contract_address === "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" && t.to_address === cfg.usdtTrc20
-            );
-            if (tr && Number(tr.amount_str) / 1e6 >= Number(body.amountUsdt) * 0.98) valid = true;
+            const tr = tron.trc20TransferInfo.find(t => t.contract_address === "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t" && t.to_address === cfg.usdtTrc20);
+            if (tr) paidUsdt = +(Number(tr.amount_str) / 1e6).toFixed(4);
           }
         }
 
-        if (!valid) {
-          return json({ error: "Transaction introuvable, non confirmée ou montant insuffisant." }, 400);
-        }
+        if (paidUsdt <= 0) return json({ error: "Transaction introuvable ou non confirmée sur votre adresse." }, 400);
 
-        const form = new URLSearchParams({
-          key: env.PRM_API_KEY,
-          action: "add",
-          service: String(body.service),
-          link: String(body.link),
-          quantity: String(body.quantity)
-        });
-        const prmRes = await fetch(PRM_URL, { method: "POST", body: form });
-        const prm = await prmRes.json();
-        if (!prm.order) return json({ error: prm.error || "Erreur lors de l'envoi chez PRM4U" }, 400);
-
-        await env.SMM_DATA.put("tx_" + txid, orderId);
-        const order = { ...body, id: orderId, status: "APPROVED", prmOrder: prm.order, date: new Date().toISOString() };
-        await env.SMM_DATA.put("order_" + orderId, JSON.stringify(order));
-        return json({ success: true, orderId, prmOrder: prm.order });
+        await env.SMM_DATA.put("tx_" + cleanTx, depId);
+        u.balanceUsdt = +(u.balanceUsdt + paidUsdt).toFixed(4);
+        u.deposits.unshift({ id: depId, method, amountUsdt: paidUsdt, amountAr: Math.ceil(paidUsdt * cfg.rateAr), status: "APPROVED", txid: cleanTx, date: new Date().toISOString() });
+        await env.SMM_DATA.put("user_" + uid, JSON.stringify(u));
+        return json({ success: true, addedUsdt: paidUsdt, user: u });
       }
 
-      // Mobile Money (En attente de validation admin)
-      const order = { ...body, id: orderId, status: "PENDING", date: new Date().toISOString() };
-      const list = JSON.parse((await env.SMM_DATA.get("pending_orders")) || "[]");
-      list.unshift(order);
-      await env.SMM_DATA.put("pending_orders", JSON.stringify(list));
-      await env.SMM_DATA.put("order_" + orderId, JSON.stringify(order));
-      return json({ success: true, orderId, status: "PENDING" });
+      const dep = { id: depId, uid, email: u.email, name: u.name, method, amountUsdt: Number(amountUsdt), amountAr: Number(amountAr), phone, ref, status: "PENDING", date: new Date().toISOString() };
+      const allDeps = JSON.parse((await env.SMM_DATA.get("pending_deposits")) || "[]");
+      allDeps.unshift(dep);
+      await env.SMM_DATA.put("pending_deposits", JSON.stringify(allDeps));
+      u.deposits.unshift(dep);
+      await env.SMM_DATA.put("user_" + uid, JSON.stringify(u));
+      return json({ success: true, status: "PENDING", user: u });
     }
 
-    // 3. Suivi de commande client
+    if (url.pathname === "/api/user/order" && request.method === "POST") {
+      const { uid, service, serviceName, link, quantity, amountUsdt, amountAr } = await request.json();
+      if (!uid) return json({ error: "Veuillez vous connecter" }, 401);
+      const u = await getUser(uid);
+      const cost = Number(amountUsdt);
+      if (u.balanceUsdt < cost) return json({ error: "Solde insuffisant. Veuillez recharger votre compte." }, 400);
+
+      const form = new URLSearchParams({ key: env.PRM_API_KEY, action: "add", service: String(service), link: String(link), quantity: String(quantity) });
+      const prm = await fetch(PRM_URL, { method: "POST", body: form }).then(r => r.json());
+      if (!prm.order) return json({ error: prm.error || "Erreur PRM4U" }, 400);
+
+      u.balanceUsdt = +(u.balanceUsdt - cost).toFixed(4);
+      const orderId = "CMD-" + Date.now().toString().slice(-6);
+      const ord = { id: orderId, prmOrder: prm.order, service, serviceName, link, quantity, amountUsdt: cost, amountAr, status: "APPROVED", date: new Date().toISOString() };
+      u.orders.unshift(ord);
+      await env.SMM_DATA.put("user_" + uid, JSON.stringify(u));
+      await env.SMM_DATA.put("order_" + orderId, JSON.stringify(ord));
+      return json({ success: true, order: ord, user: u });
+    }
+
     if (url.pathname === "/api/status" && request.method === "GET") {
       const id = (url.searchParams.get("id") || "").trim().toUpperCase();
       const order = JSON.parse((await env.SMM_DATA.get("order_" + id)) || "null");
       if (!order) return json({ error: "Commande introuvable" }, 404);
       if (order.prmOrder) {
         const form = new URLSearchParams({ key: env.PRM_API_KEY, action: "status", order: String(order.prmOrder) });
-        const prmStatusRes = await fetch(PRM_URL, { method: "POST", body: form });
-        order.prmStatus = await prmStatusRes.json();
+        order.prmStatus = await fetch(PRM_URL, { method: "POST", body: form }).then(r => r.json());
       }
       return json(order);
     }
 
-    // 4. Espace Admin sécurisé
     if (url.pathname.startsWith("/api/admin")) {
-      if (!env.ADMIN_PASS || request.headers.get("Authorization") !== env.ADMIN_PASS) {
-        return json({ error: "Mot de passe incorrect" }, 401);
-      }
+      if (!env.ADMIN_PASS || request.headers.get("Authorization") !== env.ADMIN_PASS) return json({ error: "Mot de passe incorrect" }, 401);
 
       if (url.pathname === "/api/admin/data") {
         const form = new URLSearchParams({ key: env.PRM_API_KEY, action: "services" });
         const services = await fetch(PRM_URL, { method: "POST", body: form }).then(r => r.json());
-        const orders = JSON.parse((await env.SMM_DATA.get("pending_orders")) || "[]");
-        return json({ config: cfg, services: Array.isArray(services) ? services : [], orders });
+        const deposits = JSON.parse((await env.SMM_DATA.get("pending_deposits")) || "[]");
+        const uids = JSON.parse((await env.SMM_DATA.get("users_list")) || "[]");
+        const users = [];
+        for (const id of uids.slice(0, 100)) {
+          const u = JSON.parse((await env.SMM_DATA.get("user_" + id)) || "null");
+          if (u) users.push(u);
+        }
+        return json({ config: cfg, services: Array.isArray(services) ? services : [], deposits, users });
       }
 
       if (url.pathname === "/api/admin/config" && request.method === "POST") {
-        const newCfg = await request.json();
-        await env.SMM_DATA.put("config", JSON.stringify(newCfg));
+        await env.SMM_DATA.put("config", JSON.stringify(await request.json()));
         return json({ success: true });
       }
 
-      if (url.pathname === "/api/admin/action" && request.method === "POST") {
-        const { orderId, action, reason } = await request.json();
-        const orders = JSON.parse((await env.SMM_DATA.get("pending_orders")) || "[]");
-        const idx = orders.findIndex(o => o.id === orderId);
-        if (idx === -1) return json({ error: "Commande introuvable" }, 404);
+      if (url.pathname === "/api/admin/balance" && request.method === "POST") {
+        const { uid, deltaUsdt } = await request.json();
+        const u = JSON.parse((await env.SMM_DATA.get("user_" + uid)) || "null");
+        if (!u) return json({ error: "Utilisateur introuvable" }, 404);
+        u.balanceUsdt = Math.max(0, +(u.balanceUsdt + Number(deltaUsdt)).toFixed(4));
+        await env.SMM_DATA.put("user_" + uid, JSON.stringify(u));
+        return json({ success: true, user: u });
+      }
+
+      if (url.pathname === "/api/admin/deposit-action" && request.method === "POST") {
+        const { depId, action, reason } = await request.json();
+        const deps = JSON.parse((await env.SMM_DATA.get("pending_deposits")) || "[]");
+        const idx = deps.findIndex(d => d.id === depId);
+        if (idx === -1) return json({ error: "Dépôt introuvable" }, 404);
+        const d = deps[idx];
+        const u = JSON.parse((await env.SMM_DATA.get("user_" + d.uid)) || "null");
 
         if (action === "APPROVE") {
-          const o = orders[idx];
-          const form = new URLSearchParams({
-            key: env.PRM_API_KEY,
-            action: "add",
-            service: String(o.service),
-            link: String(o.link),
-            quantity: String(o.quantity)
-          });
-          const prm = await fetch(PRM_URL, { method: "POST", body: form }).then(r => r.json());
-          if (!prm.order) return json({ error: prm.error || "Erreur PRM4U" }, 400);
-          orders[idx].status = "APPROVED";
-          orders[idx].prmOrder = prm.order;
+          d.status = "APPROVED";
+          if (u) {
+            u.balanceUsdt = +(u.balanceUsdt + Number(d.amountUsdt)).toFixed(4);
+            const ud = u.deposits.find(x => x.id === depId);
+            if (ud) ud.status = "APPROVED";
+            await env.SMM_DATA.put("user_" + d.uid, JSON.stringify(u));
+          }
         } else {
-          orders[idx].status = "REJECTED";
-          orders[idx].rejectReason = reason || "Paiement non reçu ou incorrect";
+          d.status = "REJECTED";
+          d.rejectReason = reason || "Transfert non reçu";
+          if (u) {
+            const ud = u.deposits.find(x => x.id === depId);
+            if (ud) { ud.status = "REJECTED"; ud.rejectReason = d.rejectReason; }
+            await env.SMM_DATA.put("user_" + d.uid, JSON.stringify(u));
+          }
         }
-
-        await env.SMM_DATA.put("pending_orders", JSON.stringify(orders));
-        await env.SMM_DATA.put("order_" + orderId, JSON.stringify(orders[idx]));
-        return json({ success: true, order: orders[idx] });
+        await env.SMM_DATA.put("pending_deposits", JSON.stringify(deps));
+        return json({ success: true });
       }
     }
 
-    return new Response("API SMM Active - Tout est opérationnel", { headers: cors });
+    return new Response("API SMM Comptes Actifs", { headers: cors });
   }
 };
-          
+        
