@@ -87,15 +87,17 @@
     if (res.ok) { alert("Action validée !"); loadAdminData(); }
   }
 
-  async function adjustBalance(uid, email) {
-    const val = prompt("Ajouter ou retirer du solde (en USDT) pour " + email + " (ex: 5 ou -2) :");
-    if (!val || isNaN(Number(val))) return;
+    async function adjustBalance(uid, email) {
+    const valAr = prompt("Ajouter ou retirer du solde (en Ariary) pour " + email + " (ex: 25500 ou -5000) :");
+    if (!valAr || isNaN(Number(valAr))) return;
+    const deltaUsdt = +(Number(valAr) / (currentCfg.rateAr || 4900)).toFixed(4);
     const res = await fetch(API_URL + "/api/admin/balance", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: adminPass },
-      body: JSON.stringify({ uid, deltaUsdt: Number(val) })
+      body: JSON.stringify({ uid, deltaUsdt })
     });
     if (res.ok) { alert("Solde mis à jour !"); loadAdminData(); }
   }
+
 
   function renderDeposits(deps) {
     depList.innerHTML = "";
