@@ -269,20 +269,48 @@ const firebaseConfig = {
         return;
       }
       depBox.append(el("div", "text-xs text-amber-300", "Envoyez l'argent au numéro " + pay + " ci-dessous puis renseignez vos informations :"));
-      const row = el("div", "flex items-center gap-2 bg-[#131822] p-2.5 rounded-lg border border-[#263044]");
-      const cp = el("button", "bg-white/10 px-2.5 py-1 rounded text-xs font-bold", "Copier");
-      cp.type = "button"; cp.onclick = () => { navigator.clipboard.writeText(num); alert("Copié !"); };
-      row.append(el("span", "text-sm font-extrabold text-white flex-1", num), cp);
-      const amt = el("input", "inp w-full rounded-lg p-2.5 text-xs"); amt.type = "number"; amt.placeholder = "Montant envoyé en Ariary (ex: 5000)";
-      const ph = el("input", "inp w-full rounded-lg p-2.5 text-xs"); ph.type = "tel"; ph.placeholder = "Votre numéro de téléphone";
-      const rf = el("input", "inp w-full rounded-lg p-2.5 text-xs"); rf.placeholder = "Référence SMS";
-      const btn = el("button", "btn-g w-full py-2.5 rounded-xl font-bold text-xs text-white", "Envoyer la demande de recharge");
+            const rawNum = num.split("(")[0].trim();
+      const ownerName = num.includes("(") ? num.split("(")[1].replace(/[()]/g, "").trim() : "";
+      const row = el("div", "flex items-center justify-between gap-2 p-3 rounded-xl bg-black/40 border border-gray-800");
+      const cp = el("button", "bg-white/10 px-3 py-1.5 rounded-lg text-xs font-bold text-white", "Copier");
+      cp.type = "button"; cp.onclick = () => { navigator.clipboard.writeText(rawNum.replace(/\s+/g, "")); cp.textContent = "Copié !"; setTimeout(() => cp.textContent = "Copier", 2000); };
+      const infoBox = el("div", "");
+      infoBox.append(el("div", "text-sm font-extrabold text-white", rawNum));
+      if (ownerName) infoBox.append(el("div", "text-xs text-emerald-400 font-semibold", "Titulaire : " + ownerName));
+      row.append(infoBox, cp);
+
+      const amt = el("input", "inp w-full rounded-xl p-3 text-sm text-white", ""); amt.type = "number"; amt.placeholder = "Montant envoyé en Ariary (ex: 5000)";
+      const ph = el("input", "inp w-full rounded-xl p-3 text-sm text-white", ""); ph.placeholder = "Votre numéro expéditeur (ex: 034...)";
+      const rf = el("input", "inp w-full rounded-xl p-3 text-sm text-white", ""); rf.placeholder = "Référence SMS (ou envoyez une capture ci-dessous)";
+      const fileInp = el("input", "inp w-full rounded-xl p-2.5 text-xs text-gray-300", ""); fileInp.type = "file"; fileInp.accept = "image/*";
+      let proofImg = "";
+      fileInp.onchange = () => {
+        const f = fileInp.files && fileInp.files[0];
+        if (!f) { proofImg = ""; return; }
+        const r = new FileReader();
+        r.onload = (ev) => {
+          const im = new Image();
+          im.onload = () => {
+            const c = document.createElement("canvas");
+            const scale = Math.min(1, 650 / im.width);
+            c.width = im.width * scale; c.height = im.height * scale;
+            c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+            proofImg = c.toDataURL("image/jpeg", 0.65);
+          };
+          im.src = ev.target.result;
+        };
+        r.readAsDataURL(f);
+      };
+      const btn = el("button", "btn-g w-full py-3 rounded-xl font-bold text-white text-sm", "Confirmer mon dépôt");
+      btn.type = "button";
       btn.onclick = () => {
         const arVal = Number(amt.value) || 0;
-        if (arVal < 500) return alert("Montant invalide");
-        submitDeposit({ method: pay, amountAr: arVal, amountUsdt: +(arVal / (cfg.rateAr || 4900)).toFixed(4), phone: ph.value.trim(), ref: rf.value.trim() }, btn);
+        if (arVal < 500) return alert("Montant minimum : 500 Ar");
+        if (!rf.value.trim() && !proofImg) return alert("⚠️ Veuillez saisir la référence SMS OU ajouter une capture d'écran du transfert.");
+        submitDeposit({ method: pay, amountAr: arVal, amountUsdt: +(arVal / (cfg.rateAr || 4900)).toFixed(4), phone: ph.value.trim(), ref: rf.value.trim(), screenshot: proofImg });
       };
-      depBox.append(row, amt, ph, rf, btn);
+      depBox.append(row, amt, ph, rf, el("div", "text-xs text-gray-400", "📸 Capture d'écran du transfert (optionnel si référence remplie) :"), fileInp, btn);
+
     }
         }
         async function submitDeposit(payload, btn) {
