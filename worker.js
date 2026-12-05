@@ -71,7 +71,7 @@ export default {
       return json({ user: u });
                  }
         if (url.pathname === "/api/user/deposit" && request.method === "POST") {
-      const { uid, email, name, method, amountUsdt, amountAr, txid, phone, ref } = await request.json();
+            const { uid, email, name, method, amountUsdt, amountAr, txid, phone, ref, screenshot } = await request.json();
       if (!uid) return json({ error: "Veuillez vous connecter" }, 401);
       const u = await getUser(uid, email, name);
       const depId = "DEP-" + Date.now().toString().slice(-6);
@@ -112,7 +112,7 @@ export default {
         return json({ success: true, addedUsdt: paidUsdt, user: u });
       }
 
-      const dep = { id: depId, uid, email: u.email, name: u.name, method, amountUsdt: Number(amountUsdt), amountAr: Number(amountAr), phone, ref, status: "PENDING", date: new Date().toISOString() };
+      const dep = { id: depId, uid, email: u.email, name: u.name, method, amountUsdt: Number(amountUsdt), amountAr: Number(amountAr), phone, ref, screenshot: screenshot || "", status: "PENDING", date: new Date().toISOString() };
       const allDeps = JSON.parse((await env.SMM_DATA.get("pending_deposits")) || "[]");
       allDeps.unshift(dep);
       await env.SMM_DATA.put("pending_deposits", JSON.stringify(allDeps));
